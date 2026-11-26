@@ -1128,7 +1128,6 @@ public sealed partial class MainWindow : Window
 
         SettingsDohBox.Text = s.AdGuardDnsMode == "custom" ? s.CustomDohUrl : s.ResolveDohUrl();
         SettingsDohBox.IsReadOnly = s.AdGuardDnsMode != "custom";
-        SettingsRepoBox.Text = s.UpdateRepo;
         CurrentVersionText.Text = CurrentVersion.ToString(3);
         DnsStatusText.Text = string.Empty;
         UpdateStatusText.Text = string.Empty;
@@ -1232,13 +1231,9 @@ public sealed partial class MainWindow : Window
 
     private async void CheckUpdateButton_Click(object sender, RoutedEventArgs e)
     {
-        string repo = SettingsRepoBox.Text.Trim();
+        // Release source is fixed in code and never shown in the UI.
+        const string repo = "Fawazinn/FS_Browser";
         OpenUpdateButton.Visibility = Visibility.Collapsed;
-        if (!System.Text.RegularExpressions.Regex.IsMatch(repo, @"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"))
-        {
-            UpdateStatusText.Text = "Enter the repository as owner/name.";
-            return;
-        }
 
         UpdateStatusText.Text = "Checking...";
         try
@@ -1302,8 +1297,6 @@ public sealed partial class MainWindow : Window
                 s.AdGuardDnsMode = "default"; // invalid custom address: fall back safely
             }
         }
-
-        s.UpdateRepo = SettingsRepoBox.Text.Trim();
 
         _settingsService.Save();
         ApplySettings();
