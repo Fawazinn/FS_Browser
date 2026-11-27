@@ -24,8 +24,7 @@ public static class NavigationHelper
     {
         Uri.UriSchemeHttps,
         Uri.UriSchemeHttp,
-        "about",
-        "edge"
+        "about"
     };
 
     /// <summary>
@@ -40,8 +39,12 @@ public static class NavigationHelper
 
         string trimmed = rawInput.Trim();
 
+        // "host:port[/path]" (e.g. localhost:3000, example.com:8080) parses as a URI whose
+        // scheme is the host name, so check for it before the scheme test below.
+        bool hostWithPort = HostPortPattern.IsMatch(trimmed);
+
         // Reject explicitly unsafe schemes typed into the address bar.
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? absoluteUri))
+        if (!hostWithPort && Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? absoluteUri))
         {
             return IsAllowedScheme(absoluteUri.Scheme)
                 ? absoluteUri.AbsoluteUri
@@ -50,16 +53,42 @@ public static class NavigationHelper
 
         // Treat inputs with spaces or without a dot (except localhost) as search queries.
         bool looksLikeHost = !trimmed.Contains(' ') &&
-                             (trimmed.Contains('.') ||
+                             (hostWithPort ||
+                              trimmed.Contains('.') ||
                               trimmed.StartsWith("localhost", StringComparison.OrdinalIgnoreCase));
 
-        if (looksLikeHost && Uri.TryCreate($"https://{trimmed}", UriKind.Absolute, out Uri? httpsUri))
+        // Local dev servers are usually plain http; everything else defaults to https.
+        string scheme = IsLocalHostInput(trimmed) ? "http" : "https";
+        if (looksLikeHost && Uri.TryCreate($"{scheme}://{trimmed}", UriKind.Absolute, out Uri? hostUri) &&
+            !string.IsNullOrEmpty(hostUri.Host))
         {
-            return httpsUri.AbsoluteUri;
+            return hostUri.AbsoluteUri;
         }
 
         return BuildSearchUrl(trimmed);
     }
+
+    private static readonly System.Text.RegularExpressions.Regex HostPortPattern = new(
+        @"^(localhost|[a-z0-9-]+(\.[a-z0-9-]+)+|\[[0-9a-f:]+\]):\d{1,5}([/?#].*)?$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static bool IsLocalHostInput(string input)
+    {
+        string host = input.Split('/', '?', '#')[0];
+        int colon = host.LastIndexOf(':');
+        if (colon > 0 && !host.EndsWith(']'))
+        {
+            host = host[..colon];
+        }
+
+        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+               host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) ||
+               host.StartsWith("127.", StringComparison.Ordinal) ||
+               host == "[::1]";
+    }
+
+    /// <summary>Search URL for the user's chosen engine.</summary>
+    public static string SearchUrlFor(string query) => BuildSearchUrl(query);
 
     public static bool IsAllowedUrl(string? url)
     {

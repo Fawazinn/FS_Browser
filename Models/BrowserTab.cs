@@ -28,6 +28,18 @@ public sealed class BrowserTab : INotifyPropertyChanged
 
     public Microsoft.UI.Dispatching.DispatcherQueueTimer? SuspendTimer { get; set; }
 
+    /// <summary>Dominant favicon color; drives the glow bar, hue and address focus ring.</summary>
+    public Windows.UI.Color AccentColor { get; set; } = Windows.UI.Color.FromArgb(255, 10, 132, 255);
+
+    /// <summary>Current browser zoom (1.0 = 100%), reported by the page.</summary>
+    public double Zoom { get; set; } = 1.0;
+
+    /// <summary>Set when a dangerous link was stopped in this tab.</summary>
+    public string? BlockedUrl { get; set; }
+
+    /// <summary>Video/audio files seen on the current page.</summary>
+    public List<MediaCandidate> Media { get; } = new();
+
     public DateTime LastActive { get; set; } = DateTime.UtcNow;
 
     private bool _isSleeping;
@@ -41,11 +53,19 @@ public sealed class BrowserTab : INotifyPropertyChanged
             if (SetProperty(ref _isSleeping, value))
             {
                 OnPropertyChanged(nameof(TitleOpacity));
+                OnPropertyChanged(nameof(TitleBrush));
+                OnPropertyChanged(nameof(ShowGlobe));
+                OnPropertyChanged(nameof(ShowFavicon));
             }
         }
     }
 
-    public double TitleOpacity => _isSleeping ? 0.5 : 1.0;
+    public double TitleOpacity => _isSleeping ? 0.75 : 1.0;
+
+    /// <summary>Sleeping tabs use the muted grey; awake tabs use the primary text color.</summary>
+    public Microsoft.UI.Xaml.Media.Brush TitleBrush =>
+        (Microsoft.UI.Xaml.Media.Brush)Microsoft.UI.Xaml.Application.Current.Resources[
+            _isSleeping ? "FsTextMutedBrush" : "FsTextPrimaryBrush"];
 
     public string Title
     {
@@ -68,24 +88,47 @@ public sealed class BrowserTab : INotifyPropertyChanged
             {
                 OnPropertyChanged(nameof(HasFavicon));
                 OnPropertyChanged(nameof(ShowGlobe));
+                OnPropertyChanged(nameof(ShowFavicon));
             }
         }
     }
 
     public bool HasFavicon => _favicon is not null;
 
-    public bool ShowGlobe => _favicon is null;
+    // A sleeping tab shows the moon in the icon slot instead of its favicon.
+    public bool ShowGlobe => _favicon is null && !_isSleeping && !ShowSpinner;
+
+    public bool ShowFavicon => _favicon is not null && !_isSleeping && !ShowSpinner;
+
+    // The active tab shows loading as the sweep on its glow bar, so only background tabs spin
+    // (and the spinner takes the icon's place instead of drawing over it).
+    public bool ShowSpinner => _isLoading && !_isSelected && !_isSleeping;
 
     public bool IsLoading
     {
         get => _isLoading;
-        set => SetProperty(ref _isLoading, value);
+        set
+        {
+            SetProperty(ref _isLoading, value);
+            NotifyIconSlot();
+        }
     }
 
     public bool IsSelected
     {
         get => _isSelected;
-        set => SetProperty(ref _isSelected, value);
+        set
+        {
+            SetProperty(ref _isSelected, value);
+            NotifyIconSlot();
+        }
+    }
+
+    private void NotifyIconSlot()
+    {
+        OnPropertyChanged(nameof(ShowSpinner));
+        OnPropertyChanged(nameof(ShowGlobe));
+        OnPropertyChanged(nameof(ShowFavicon));
     }
 
     public double TabWidth

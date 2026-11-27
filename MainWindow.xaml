@@ -6,18 +6,18 @@
     xmlns:models="using:FSBrowser.Models"
     Title="FS Browser">
 
-    <Grid x:Name="RootGrid" Background="Transparent">
+    <Grid x:Name="RootGrid" Background="#FF111215" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.RowDefinitions>
             <!-- Row 0: Custom Title Bar + Tab Strip -->
             <RowDefinition Height="36" />
-            <!-- Row 1: Navigation Toolbar -->
-            <RowDefinition Height="38" />
+            <!-- Row 1: Navigation Toolbar (tall enough for the 34px focus ring) -->
+            <RowDefinition Height="42" />
             <!-- Row 2: Bookmarks Bar (collapsible) -->
             <RowDefinition Height="Auto" />
             <!-- Row 3: Find in Page Bar (collapsible) -->
             <RowDefinition Height="Auto" />
-            <!-- Row 4: Loading Progress Line -->
-            <RowDefinition Height="2" />
+            <!-- Row 4: (unused; loading is shown as a light sweep on the active tab) -->
+            <RowDefinition Height="0" />
             <!-- Row 5: Browser Content Viewport -->
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
@@ -37,6 +37,7 @@
             <KeyboardAccelerator Key="Tab" Modifiers="Control" Invoked="OnNextTabAccelerator" />
             <KeyboardAccelerator Key="Tab" Modifiers="Control,Shift" Invoked="OnPrevTabAccelerator" />
             <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="OnReopenTabAccelerator" />
+            <KeyboardAccelerator Key="H" Modifiers="Control" Invoked="OnLibraryAccelerator" />
             <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="OnNumberTabAccelerator" />
             <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="OnNumberTabAccelerator" />
             <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="OnNumberTabAccelerator" />
@@ -48,8 +49,13 @@
             <KeyboardAccelerator Key="Number9" Modifiers="Control" Invoked="OnNumberTabAccelerator" />
         </Grid.KeyboardAccelerators>
 
+        <!-- Immersive chrome: one surface behind tabs + toolbar, softly tinted by the site's colour -->
+        <Grid x:Name="ChromeBackdrop" Grid.Row="0" Grid.RowSpan="2" Background="#FF131418" IsHitTestVisible="False">
+            <Border x:Name="ChromeTint" />
+        </Grid>
+
         <!-- Row 0: Custom Title Bar & Tab Strip -->
-        <Grid Grid.Row="0" Background="#CC111215">
+        <Grid x:Name="TabRow" Grid.Row="0" Background="Transparent" PointerEntered="TabRow_PointerEntered">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -61,9 +67,9 @@
             <!-- Brand Logo -->
             <Border
                 Grid.Column="0"
-                Margin="10,0,8,5"
+                Margin="10,0,8,0"
                 CornerRadius="5"
-                VerticalAlignment="Bottom"
+                VerticalAlignment="Center"
                 Width="20"
                 Height="20">
                 <Image
@@ -72,6 +78,49 @@
             </Border>
 
             <!-- Tab Strip -->
+            <!-- Gliding selection pill (spring-animated in code) -->
+            <Grid
+                x:Name="TabPill"
+                Grid.Column="1"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                Margin="0,4,0,0"
+                Width="168"
+                Height="28"
+                Opacity="0"
+                IsHitTestVisible="False">
+                <Border
+                    x:Name="TabPillSurface"
+                    CornerRadius="8"
+                    Background="{StaticResource FsCharcoalSurfaceBrush}"
+                    BorderBrush="{StaticResource FsBorderSubtleBrush}"
+                    BorderThickness="1" />
+                <!-- Site-colored hue rising from the bar (brush set in code) -->
+                <Border
+                    x:Name="TabHue"
+                    CornerRadius="8" />
+                <!-- Site-colored glide bar with loading light sweep -->
+                <Border
+                    x:Name="TabBar"
+                    Height="2"
+                    Margin="12,0"
+                    VerticalAlignment="Bottom"
+                    CornerRadius="1">
+                    <Border
+                        x:Name="TabSweep"
+                        Width="48"
+                        HorizontalAlignment="Left"
+                        Opacity="0">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#00FFFFFF" Offset="0" />
+                                <GradientStop Color="#FFFFFFFF" Offset="0.5" />
+                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                </Border>
+            </Grid>
             <ListView
                 x:Name="TabStrip"
                 Grid.Column="1"
@@ -83,7 +132,13 @@
                 CanReorderItems="True"
                 CanDragItems="True"
                 AllowDrop="True"
-                Padding="0,6,0,0">
+                Padding="0,4,0,4">
+                <ListView.Resources>
+                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+                    <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="Transparent" />
+                </ListView.Resources>
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal" Spacing="3" />
@@ -99,8 +154,8 @@
                         <Setter Property="Padding" Value="0" />
                         <Setter Property="Margin" Value="0" />
                         <Setter Property="MinWidth" Value="0" />
-                        <Setter Property="MinHeight" Value="30" />
-                        <Setter Property="CornerRadius" Value="7,7,0,0" />
+                        <Setter Property="MinHeight" Value="28" />
+                        <Setter Property="CornerRadius" Value="8" />
                         <Setter Property="VerticalContentAlignment" Value="Stretch" />
                     </Style>
                 </ListView.ItemContainerStyle>
@@ -108,11 +163,12 @@
                     <DataTemplate x:DataType="models:BrowserTab">
                         <Grid
                             Loaded="TabItemGrid_Loaded"
+                            PointerPressed="TabItem_PointerPressed"
                             Width="{x:Bind TabWidth, Mode=OneWay}"
-                            Height="30"
+                            Height="28"
                             RenderTransformOrigin="0,0.5"
                             Background="Transparent"
-                            CornerRadius="7,7,0,0">
+                            CornerRadius="8">
                             <Grid.ContextFlyout>
                                 <MenuFlyout>
                                     <MenuFlyoutItem Text="Reload" Tag="{x:Bind Id}" Click="TabMenuReload_Click" />
@@ -126,20 +182,6 @@
                             <Grid.RenderTransform>
                                 <ScaleTransform ScaleX="1" ScaleY="1" />
                             </Grid.RenderTransform>
-                            <!-- Active Tab Highlight Surface & Neon-Blue Bottom Accent -->
-                            <Border
-                                Background="{StaticResource FsCharcoalSurfaceBrush}"
-                                BorderBrush="{StaticResource FsBorderSubtleBrush}"
-                                BorderThickness="1,1,1,0"
-                                CornerRadius="7,7,0,0"
-                                Visibility="{x:Bind IsSelected, Mode=OneWay}" />
-                            <Border
-                                Height="2"
-                                VerticalAlignment="Bottom"
-                                Margin="12,0"
-                                CornerRadius="1"
-                                Background="{StaticResource FsBlueAccentLightBrush}"
-                                Visibility="{x:Bind IsSelected, Mode=OneWay}" />
 
                             <Grid Padding="10,0,6,0">
                                 <Grid.ColumnDefinitions>
@@ -164,14 +206,14 @@
                                     Height="14"
                                     Margin="0,0,7,0"
                                     Source="{x:Bind Favicon, Mode=OneWay}"
-                                    Visibility="{x:Bind HasFavicon, Mode=OneWay}" />
+                                    Visibility="{x:Bind ShowFavicon, Mode=OneWay}" />
                                 <ProgressRing
                                     Grid.Column="0"
                                     Width="12"
                                     Height="12"
                                     Margin="0,0,7,0"
-                                    IsActive="{x:Bind IsLoading, Mode=OneWay}"
-                                    Visibility="{x:Bind IsLoading, Mode=OneWay}"
+                                    IsActive="{x:Bind ShowSpinner, Mode=OneWay}"
+                                    Visibility="{x:Bind ShowSpinner, Mode=OneWay}"
                                     Foreground="{StaticResource FsBlueAccentLightBrush}" />
 
                                 <TextBlock
@@ -179,16 +221,16 @@
                                     Text="{x:Bind Title, Mode=OneWay}"
                                     Opacity="{x:Bind TitleOpacity, Mode=OneWay}"
                                     FontSize="12"
-                                    Foreground="{StaticResource FsTextPrimaryBrush}"
+                                    Foreground="{x:Bind TitleBrush, Mode=OneWay}"
                                     TextTrimming="CharacterEllipsis"
                                     VerticalAlignment="Center" />
 
                                 <FontIcon
-                                    Grid.Column="2"
+                                    Grid.Column="0"
                                     Glyph="&#xE708;"
-                                    FontSize="11"
-                                    Margin="4,0,0,0"
-                                    Foreground="{StaticResource FsBlueAccentLightBrush}"
+                                    FontSize="12"
+                                    Margin="0,0,7,0"
+                                    Foreground="{StaticResource FsTextMutedBrush}"
                                     VerticalAlignment="Center"
                                     Visibility="{x:Bind IsSleeping, Mode=OneWay}"
                                     ToolTipService.ToolTip="Sleeping to save memory. Click to wake." />
@@ -221,8 +263,8 @@
                 Grid.Column="2"
                 Click="NewTabButton_Click"
                 Style="{StaticResource FsToolbarIconButtonStyle}"
-                Margin="4,0,4,1"
-                VerticalAlignment="Bottom"
+                Margin="4,0,4,0"
+                VerticalAlignment="Center"
                 ToolTipService.ToolTip="New tab (Ctrl+T)">
                 <FontIcon Glyph="&#xE710;" FontSize="12" />
             </Button>
@@ -236,8 +278,9 @@
 
         <!-- Row 1: Navigation Toolbar -->
         <Grid
+            x:Name="ToolbarRow"
             Grid.Row="1"
-            Background="{StaticResource FsCharcoalBaseBrush}"
+            Background="Transparent"
             BorderBrush="{StaticResource FsBorderSubtleBrush}"
             BorderThickness="0,0,0,1"
             Padding="8,4">
@@ -284,16 +327,37 @@
                 </Button>
             </StackPanel>
 
+            <!-- Soft focus glow around the address bar (site-colored, fades in on focus) -->
+            <Border
+                x:Name="AddressRing"
+                Grid.Column="1"
+                Height="34"
+                Margin="-2,0"
+                VerticalAlignment="Center"
+                CornerRadius="11"
+                BorderThickness="2"
+                UseLayoutRounding="True"
+                Opacity="0"
+                IsHitTestVisible="False">
+                <Border.OpacityTransition>
+                    <ScalarTransition Duration="0:0:0.2" />
+                </Border.OpacityTransition>
+            </Border>
+
             <!-- Address & Search Bar -->
             <Border
                 x:Name="AddressBarBorder"
+                UseLayoutRounding="True"
                 Grid.Column="1"
-                Background="{StaticResource FsCharcoalSurfaceBrush}"
-                BorderBrush="{StaticResource FsBorderSubtleBrush}"
+                Background="#FF1C1E23"
+                BorderBrush="Transparent"
                 BorderThickness="1"
-                CornerRadius="14"
-                Height="28"
-                Padding="12,0">
+                CornerRadius="16"
+                Height="32"
+                VerticalAlignment="Center"
+                Padding="5,0,4,0"
+                PointerEntered="AddressBar_PointerEntered"
+                PointerExited="AddressBar_PointerExited">
                 <Border.BackgroundTransition>
                     <BrushTransition Duration="0:0:0.16" />
                 </Border.BackgroundTransition>
@@ -302,27 +366,117 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <FontIcon
-                        x:Name="SecurityIcon"
-                        Grid.Column="0"
-                        Glyph="&#xE72E;"
-                        FontSize="12"
-                        Foreground="{StaticResource FsChampagneGoldBrush}"
-                        Margin="0,0,8,0"
-                        VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <Button
+                            x:Name="MediaButton"
+                            Visibility="Collapsed"
+                            Width="22"
+                            Height="22"
+                            Padding="0"
+                            CornerRadius="6"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            ToolTipService.ToolTip="Video and audio found">
+                            <FontIcon Glyph="&#xE896;" FontSize="12" Foreground="{StaticResource FsBlueAccentLightBrush}" />
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight">
+                                    <StackPanel Width="340" Spacing="8">
+                                        <TextBlock Text="Download media" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource FsTextPrimaryBrush}" />
+                                        <ListView x:Name="MediaListView" MaxHeight="260" SelectionMode="None">
+                                            <ListView.ItemTemplate>
+                                                <DataTemplate x:DataType="models:MediaCandidate">
+                                                    <Grid ColumnSpacing="10" Padding="0,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" VerticalAlignment="Center" Foreground="{StaticResource FsBlueAccentLightBrush}" />
+                                                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                            <TextBlock Text="{x:Bind Label}" FontSize="12.5" Foreground="{StaticResource FsTextPrimaryBrush}" />
+                                                            <TextBlock Text="{x:Bind HostText}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{StaticResource FsTextMutedBrush}" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="2" Tag="{x:Bind}" Click="MediaDownload_Click" Style="{StaticResource FsToolbarIconButtonStyle}" ToolTipService.ToolTip="Download">
+                                                            <FontIcon Glyph="&#xE896;" FontSize="12" />
+                                                        </Button>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListView.ItemTemplate>
+                                        </ListView>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <StackPanel x:Name="PermissionPanel" Orientation="Horizontal" Spacing="2" />
+                        <Button
+                            x:Name="ZoomButton"
+                            Visibility="Collapsed"
+                            Click="ZoomButton_Click"
+                            Height="22"
+                            MinWidth="0"
+                            Padding="8,0"
+                            Margin="4,0,0,0"
+                            CornerRadius="6"
+                            FontSize="11"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{StaticResource FsTextSecondaryBrush}"
+                            ToolTipService.ToolTip="Zoom level. Press Ctrl+0 to reset" />
+                    </StackPanel>
 
+                    <!-- Site chip: lock + domain -->
+                    <Border
+                        x:Name="SiteChip"
+                        Grid.Column="0"
+                        Margin="0,0,8,0"
+                        Height="24"
+                        Padding="8,0,9,0"
+                        CornerRadius="12"
+                        VerticalAlignment="Center"
+                        Background="#FF2A2D33">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <FontIcon
+                                x:Name="SecurityIcon"
+                                Glyph="&#xE72E;"
+                                FontSize="11"
+                                VerticalAlignment="Center"
+                                Foreground="{StaticResource FsChampagneGoldBrush}" />
+                            <TextBlock
+                                x:Name="SiteChipText"
+                                Visibility="Collapsed"
+                                FontSize="12"
+                                MaxWidth="180"
+                                TextTrimming="CharacterEllipsis"
+                                VerticalAlignment="Center"
+                                Foreground="#FFC7CCD4" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock
+                        x:Name="UrlDisplay"
+                        Grid.Column="1"
+                        Visibility="Collapsed"
+                        IsHitTestVisible="False"
+                        VerticalAlignment="Center"
+                        Margin="0,1,0,0"
+                        FontSize="12.5"
+                        TextTrimming="CharacterEllipsis" />
                     <TextBox
                         x:Name="AddressBox"
                         Grid.Column="1"
-                        PlaceholderText="Search Google or enter web address"
+                        PlaceholderText="Search or enter web address"
                         Background="Transparent"
                         BorderThickness="0"
                         MinHeight="0"
-                        Padding="0"
+                        Height="22"
+                        Padding="0,2,0,0"
                         FontSize="12.5"
+                        Loaded="AddressBox_Loaded"
                         Foreground="{StaticResource FsTextPrimaryBrush}"
+                        SelectionHighlightColor="{StaticResource FsOmniSelectionBrush}"
                         VerticalAlignment="Center"
                         VerticalContentAlignment="Center"
                         TextChanged="AddressBox_TextChanged"
@@ -340,7 +494,7 @@
 
                     <Button
                         x:Name="BookmarkButton"
-                        Grid.Column="2"
+                        Grid.Column="3"
                         Click="BookmarkButton_Click"
                         Width="26"
                         Height="26"
@@ -362,68 +516,313 @@
             <!-- Right Toolbar Actions: Downloads & Settings -->
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" Margin="8,0,0,0">
                 <Button
+                    x:Name="LibraryButton"
+                    Style="{StaticResource FsToolbarIconButtonStyle}"
+                    ToolTipService.ToolTip="History and bookmarks (Ctrl+H)">
+                    <FontIcon Glyph="&#xE81C;" FontSize="13" />
+                    <Button.Flyout>
+                        <Flyout x:Name="LibraryFlyout" Placement="BottomEdgeAlignedRight" Opening="LibraryFlyout_Opening">
+                            <StackPanel Width="380" Spacing="12">
+                                <SelectorBar x:Name="LibraryTabs" SelectionChanged="LibraryTabs_SelectionChanged">
+                                    <SelectorBarItem x:Name="LibHistoryTab" Text="History" IsSelected="True" />
+                                    <SelectorBarItem x:Name="LibBookmarksTab" Text="Bookmarks" />
+                                </SelectorBar>
+                                <TextBox x:Name="LibrarySearchBox" PlaceholderText="Search" FontSize="13" TextChanged="LibrarySearchBox_TextChanged" />
+
+                                <StackPanel x:Name="HistoryPane" Spacing="8">
+                                    <ListView
+                                        x:Name="HistoryListView"
+                                        MaxHeight="320"
+                                        SelectionMode="None"
+                                        IsItemClickEnabled="True"
+                                        ItemClick="LibraryItem_Click">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="models:HistoryEntry">
+                                                <Grid ColumnSpacing="8" Padding="0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{x:Bind DisplayTitle}" FontSize="12.5" TextTrimming="CharacterEllipsis" Foreground="{StaticResource FsTextPrimaryBrush}" />
+                                                        <TextBlock Text="{x:Bind Url}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{StaticResource FsTextMutedBrush}" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind TimeText}" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource FsTextSecondaryBrush}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <Button Content="Clear history" Click="ClearHistoryButton_Click" />
+                                </StackPanel>
+
+                                <StackPanel x:Name="BookmarksPane" Spacing="8" Visibility="Collapsed">
+                                    <ListView
+                                        x:Name="BookmarksListView"
+                                        MaxHeight="320"
+                                        SelectionMode="None"
+                                        IsItemClickEnabled="True"
+                                        ItemClick="LibraryItem_Click">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="models:BookmarkItem">
+                                                <Grid ColumnSpacing="8" Padding="0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{x:Bind Title}" FontSize="12.5" TextTrimming="CharacterEllipsis" Foreground="{StaticResource FsTextPrimaryBrush}" />
+                                                        <TextBlock Text="{x:Bind Url}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{StaticResource FsTextMutedBrush}" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" Tag="{x:Bind}" Click="LibraryRemoveBookmark_Click" Style="{StaticResource FsToolbarIconButtonStyle}" ToolTipService.ToolTip="Remove">
+                                                        <FontIcon Glyph="&#xE74D;" FontSize="12" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
+                <!-- Downloads: capsule (progress ring + % + speed) that opens the download dock -->
+                <Button
                     x:Name="DownloadsButton"
                     Style="{StaticResource FsToolbarIconButtonStyle}"
+                    Click="DownloadsButton_Click"
+                    MinWidth="28"
+                    Padding="2,0,10,0"
+                    CornerRadius="14"
+                    HorizontalContentAlignment="Left"
                     ToolTipService.ToolTip="Downloads">
-                    <FontIcon x:Name="DownloadsIcon" Glyph="&#xE896;" FontSize="13" />
-                    <Button.Flyout>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Grid Width="24" Height="24">
+                            <ProgressRing
+                                x:Name="DownloadsRing"
+                                Width="24"
+                                Height="24"
+                                IsIndeterminate="False"
+                                Maximum="100"
+                                Visibility="Collapsed"
+                                Foreground="{StaticResource FsBlueAccentLightBrush}"
+                                Background="#FF2F333A" />
+                            <FontIcon x:Name="DownloadsIcon" Glyph="&#xE896;" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock
+                            x:Name="DownloadsCapsuleText"
+                            Visibility="Collapsed"
+                            FontSize="12"
+                            VerticalAlignment="Center"
+                            Foreground="#FFC7CCD4" />
+                    </StackPanel>
+                    <FlyoutBase.AttachedFlyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
-                            <StackPanel Width="320" Spacing="10">
-                                <TextBlock
-                                    Text="Downloads"
-                                    FontSize="14"
-                                    FontWeight="SemiBold"
-                                    Foreground="{StaticResource FsTextPrimaryBrush}" />
+                            <Flyout.FlyoutPresenterStyle>
+                                <Style TargetType="FlyoutPresenter">
+                                    <Setter Property="Background" Value="#FF1E2026" />
+                                    <Setter Property="BorderBrush" Value="#FF2F333A" />
+                                    <Setter Property="BorderThickness" Value="1" />
+                                    <Setter Property="CornerRadius" Value="14" />
+                                    <Setter Property="Padding" Value="10" />
+                                    <Setter Property="MaxWidth" Value="420" />
+                                </Style>
+                            </Flyout.FlyoutPresenterStyle>
+                            <StackPanel Width="378" Spacing="8">
+                                <Grid Padding="4,0,0,0">
+                                    <TextBlock Text="Downloads" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource FsTextMutedBrush}" />
+                                    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                        <HyperlinkButton
+                                            Content="All downloads"
+                                            Click="OpenEngineDownloads_Click"
+                                            FontSize="12"
+                                            Padding="6,2"
+                                            Foreground="{StaticResource FsBlueAccentLightBrush}" />
+                                        <HyperlinkButton
+                                            Content="Open folder"
+                                            Click="OpenDownloadsDirectory_Click"
+                                            FontSize="12"
+                                            Padding="6,2"
+                                            Foreground="{StaticResource FsBlueAccentLightBrush}" />
+                                    </StackPanel>
+                                </Grid>
                                 <TextBlock
                                     x:Name="NoDownloadsText"
-                                    Text="No downloads yet in this session."
+                                    Text="Files you download will appear here."
+                                    Margin="4,0,0,4"
                                     FontSize="12"
                                     Foreground="{StaticResource FsTextSecondaryBrush}" />
                                 <ListView
                                     x:Name="DownloadsListView"
-                                    MaxHeight="260"
+                                    MaxHeight="380"
                                     SelectionMode="None">
+                                    <ListView.ItemContainerStyle>
+                                        <Style TargetType="ListViewItem">
+                                            <Setter Property="Padding" Value="0" />
+                                            <Setter Property="Margin" Value="0,0,0,8" />
+                                            <Setter Property="MinHeight" Value="0" />
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        </Style>
+                                    </ListView.ItemContainerStyle>
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="models:DownloadItem">
-                                            <Grid Padding="0,6" ColumnSpacing="8">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0" Spacing="2">
-                                                    <TextBlock
-                                                        Text="{x:Bind FileName}"
-                                                        FontSize="12"
-                                                        FontWeight="SemiBold"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        Foreground="{StaticResource FsTextPrimaryBrush}" />
-                                                    <TextBlock
-                                                        Text="{x:Bind StateText, Mode=OneWay}"
-                                                        FontSize="11"
-                                                        Foreground="{StaticResource FsTextSecondaryBrush}" />
+                                            <Border Background="#FF24272D" CornerRadius="10" Padding="12,10">
+                                                <StackPanel Spacing="0">
+                                                    <!-- Icon, name, actions -->
+                                                    <Grid ColumnSpacing="10">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="32" Height="32" CornerRadius="9" Background="#FF1C2A36">
+                                                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="15" Foreground="{StaticResource FsBlueAccentLightBrush}" />
+                                                        </Border>
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            Text="{x:Bind FileName}"
+                                                            FontSize="13"
+                                                            VerticalAlignment="Center"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            Foreground="{StaticResource FsTextPrimaryBrush}"
+                                                            ToolTipService.ToolTip="{x:Bind FileName}" />
+                                                        <!-- While downloading: cancel -->
+                                                        <Button
+                                                            Grid.Column="2"
+                                                            Tag="{x:Bind}"
+                                                            Visibility="{x:Bind IsInProgress, Mode=OneWay}"
+                                                            Click="CancelDownload_Click"
+                                                            Style="{StaticResource FsToolbarIconButtonStyle}"
+                                                            ToolTipService.ToolTip="Cancel">
+                                                            <FontIcon Glyph="&#xE711;" FontSize="11" />
+                                                        </Button>
+                                                        <!-- Finished: open, folder, more -->
+                                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Visibility="{x:Bind ShowDone, Mode=OneWay}">
+                                                            <Button
+                                                                Tag="{x:Bind ResultFilePath}"
+                                                                Click="OpenDownloadFile_Click"
+                                                                Content="Open"
+                                                                FontSize="11"
+                                                                Height="26"
+                                                                Padding="10,0"
+                                                                CornerRadius="7"
+                                                                Background="#FF2F333A"
+                                                                BorderThickness="0" />
+                                                            <Button
+                                                                Tag="{x:Bind ResultFilePath}"
+                                                                Click="OpenDownloadFolder_Click"
+                                                                Style="{StaticResource FsToolbarIconButtonStyle}"
+                                                                ToolTipService.ToolTip="Show in folder">
+                                                                <FontIcon Glyph="&#xE838;" FontSize="12" />
+                                                            </Button>
+                                                            <Button
+                                                                Tag="{x:Bind}"
+                                                                Click="DeleteDownloadFile_Click"
+                                                                Style="{StaticResource FsToolbarIconButtonStyle}"
+                                                                ToolTipService.ToolTip="Delete file (moves it to the Recycle Bin)">
+                                                                <FontIcon Glyph="&#xE74D;" FontSize="12" />
+                                                            </Button>
+                                                            <Button
+                                                                Tag="{x:Bind}"
+                                                                Click="RemoveDownload_Click"
+                                                                Style="{StaticResource FsToolbarIconButtonStyle}"
+                                                                ToolTipService.ToolTip="Remove from list (keeps the file)">
+                                                                <FontIcon Glyph="&#xE711;" FontSize="11" />
+                                                            </Button>
+                                                        </StackPanel>
+                                                        <!-- Failed/canceled: remove from list -->
+                                                        <Button
+                                                            Grid.Column="2"
+                                                            Tag="{x:Bind}"
+                                                            Visibility="{x:Bind ShowStateLine, Mode=OneWay}"
+                                                            Click="RemoveDownload_Click"
+                                                            Style="{StaticResource FsToolbarIconButtonStyle}"
+                                                            ToolTipService.ToolTip="Remove from list">
+                                                            <FontIcon Glyph="&#xE711;" FontSize="11" />
+                                                        </Button>
+                                                    </Grid>
+
+                                                    <!-- Segmented bar: one strip per connection -->
+                                                    <ItemsControl
+                                                        Margin="0,10,0,6"
+                                                        ItemsSource="{x:Bind Segments}"
+                                                        Visibility="{x:Bind ShowSegments, Mode=OneWay}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <StackPanel Orientation="Horizontal" Spacing="3" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="models:SegmentSlot">
+                                                                <Grid Width="{x:Bind Width}" Height="5" CornerRadius="3" Background="#FF2F333A">
+                                                                    <Border
+                                                                        HorizontalAlignment="Left"
+                                                                        Width="{x:Bind FillWidth, Mode=OneWay}"
+                                                                        CornerRadius="3"
+                                                                        Background="{StaticResource FsBlueAccentLightBrush}" />
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+
+                                                    <!-- Single smooth bar for normal downloads -->
                                                     <ProgressBar
+                                                        Margin="0,10,0,6"
                                                         Value="{x:Bind ProgressPercent, Mode=OneWay}"
                                                         Maximum="100"
-                                                        Height="2"
-                                                        Visibility="{x:Bind IsInProgress, Mode=OneWay}"
-                                                        Foreground="{StaticResource FsChampagneGoldBrush}" />
+                                                        Height="5"
+                                                        CornerRadius="3"
+                                                        Visibility="{x:Bind ShowSingleBar, Mode=OneWay}"
+                                                        Foreground="{StaticResource FsBlueAccentLightBrush}"
+                                                        Background="#FF2F333A" />
+
+                                                    <!-- Live stats: size, connections, ETA, speed graph -->
+                                                    <Grid ColumnSpacing="10" Visibility="{x:Bind ShowLiveStats, Mode=OneWay}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{x:Bind SizeText, Mode=OneWay}" FontSize="11" Foreground="#FFC7CCD4" />
+                                                        <TextBlock Grid.Column="1" Text="{x:Bind StateText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource FsTextMutedBrush}" />
+                                                        <TextBlock Grid.Column="2" Text="{x:Bind EtaText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource FsTextMutedBrush}" />
+                                                        <TextBlock Grid.Column="3" Text="{x:Bind SpeedText, Mode=OneWay}" FontSize="11" HorizontalAlignment="Right" Foreground="{StaticResource FsBlueAccentLightBrush}" />
+                                                        <Polyline
+                                                            Grid.Column="4"
+                                                            Width="64"
+                                                            Height="16"
+                                                            Points="{x:Bind SparkPoints, Mode=OneWay}"
+                                                            Stroke="{StaticResource FsBlueAccentLightBrush}"
+                                                            StrokeThickness="1.5"
+                                                            StrokeLineJoin="Round" />
+                                                    </Grid>
+
+                                                    <!-- Finished -->
+                                                    <Grid Margin="42,4,0,0" Visibility="{x:Bind ShowDone, Mode=OneWay}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                                            <FontIcon Glyph="&#xE73E;" FontSize="11" Foreground="#FF5DCAA5" />
+                                                            <TextBlock Text="{x:Bind StateText, Mode=OneWay}" FontSize="11" Foreground="#FF5DCAA5" />
+                                                        </StackPanel>
+                                                    </Grid>
+
+                                                    <!-- Canceled / failed -->
+                                                    <TextBlock
+                                                        Margin="42,4,0,0"
+                                                        Visibility="{x:Bind ShowStateLine, Mode=OneWay}"
+                                                        Text="{x:Bind StateText, Mode=OneWay}"
+                                                        FontSize="11"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        Foreground="{StaticResource FsTextMutedBrush}" />
                                                 </StackPanel>
-                                                <Button
-                                                    Grid.Column="1"
-                                                    Tag="{x:Bind ResultFilePath, Mode=OneWay}"
-                                                    IsEnabled="{x:Bind IsCompleted, Mode=OneWay}"
-                                                    Click="OpenDownloadFolder_Click"
-                                                    Style="{StaticResource FsToolbarIconButtonStyle}"
-                                                    ToolTipService.ToolTip="Show in folder">
-                                                    <FontIcon Glyph="&#xE838;" FontSize="12" />
-                                                </Button>
-                                            </Grid>
+                                            </Border>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
                             </StackPanel>
                         </Flyout>
-                    </Button.Flyout>
+                    </FlyoutBase.AttachedFlyout>
                 </Button>
 
                 <Button
@@ -436,109 +835,40 @@
                             x:Name="SettingsFlyout"
                             Placement="BottomEdgeAlignedRight"
                             Opening="SettingsFlyout_Opening">
-                            <StackPanel Width="340" Spacing="16">
-                                <TextBlock
-                                    Text="FS Browser Settings"
-                                    FontSize="16"
-                                    FontWeight="SemiBold"
-                                    FontFamily="Segoe UI Variable Display, Segoe UI"
-                                    Foreground="{StaticResource FsTextPrimaryBrush}" />
-
-                                <SelectorBar x:Name="SettingsTabs" SelectionChanged="SettingsTabs_SelectionChanged">
-                                    <SelectorBarItem x:Name="TabGeneral" Text="General" IsSelected="True" />
-                                    <SelectorBarItem x:Name="TabDns" Text="Privacy &amp; DNS" />
-                                    <SelectorBarItem x:Name="TabUpdates" Text="Updates" />
-                                </SelectorBar>
-
-                                <!-- General -->
-                                <StackPanel x:Name="PaneGeneral" Spacing="16">
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="Home Page URL" FontSize="12" Foreground="{StaticResource FsTextSecondaryBrush}" />
-                                        <TextBox x:Name="SettingsHomeUrlBox" PlaceholderText="https://www.google.com/?hl=en" FontSize="13" />
+                            <Flyout.FlyoutPresenterStyle>
+                                <!-- Default flyouts cap width at ~456px; this panel is 640px wide. -->
+                                <Style TargetType="FlyoutPresenter">
+                                    <Setter Property="MaxWidth" Value="720" />
+                                    <Setter Property="MaxHeight" Value="640" />
+                                    <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+                                    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+                                    <Setter Property="Background" Value="#F01F2229" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource FsBorderSubtleBrush}" />
+                                    <Setter Property="BorderThickness" Value="1" />
+                                    <Setter Property="CornerRadius" Value="12" />
+                                    <Setter Property="Padding" Value="16" />
+                                </Style>
+                            </Flyout.FlyoutPresenterStyle>
+                            <Grid Width="640" ColumnSpacing="16" RowSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <ListView x:Name="SettingsNav" Width="148" SelectionMode="Single" SelectedIndex="0" SelectionChanged="SettingsNav_SelectionChanged" VerticalAlignment="Top"><ListViewItem><StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE713;" FontSize="13" Foreground="{StaticResource FsTextSecondaryBrush}" /><TextBlock Text="General" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel></ListViewItem><ListViewItem><StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE72E;" FontSize="13" Foreground="{StaticResource FsTextSecondaryBrush}" /><TextBlock Text="Privacy" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel></ListViewItem><ListViewItem><StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE774;" FontSize="13" Foreground="{StaticResource FsTextSecondaryBrush}" /><TextBlock Text="DNS" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel></ListViewItem><ListViewItem><StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE895;" FontSize="13" Foreground="{StaticResource FsTextSecondaryBrush}" /><TextBlock Text="Updates" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel></ListViewItem><ListViewItem><StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE946;" FontSize="13" Foreground="{StaticResource FsTextSecondaryBrush}" /><TextBlock Text="About" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel></ListViewItem></ListView>
+                                <ScrollViewer Grid.Column="1" MaxHeight="440" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+                                    <StackPanel>
+                                        <StackPanel x:Name="PaneGeneral" Spacing="8"><TextBlock Text="Browsing" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FsTextSecondaryBrush}" Margin="4,0,0,0" /><Border CornerRadius="10" BorderBrush="{StaticResource FsBorderSubtleBrush}" BorderThickness="1" Background="{StaticResource FsCharcoalSurfaceBrush}"><StackPanel><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Home page" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><TextBox x:Name="SettingsHomeUrlBox" PlaceholderText="https://www.google.com" FontSize="13" Width="240" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Search engine" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ComboBox x:Name="SettingsSearchEngineCombo" Width="160" ><ComboBoxItem Content="Google" Tag="Google" /><ComboBoxItem Content="Bing" Tag="Bing" /><ComboBoxItem Content="DuckDuckGo" Tag="DuckDuckGo" /></ComboBox></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Search suggestions" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Sends what you type to the search engine" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsSuggestToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid></StackPanel></Border><TextBlock Text="Startup and tabs" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FsTextSecondaryBrush}" Margin="4,0,0,0" /><Border CornerRadius="10" BorderBrush="{StaticResource FsBorderSubtleBrush}" BorderThickness="1" Background="{StaticResource FsCharcoalSurfaceBrush}"><StackPanel><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Restore tabs on startup" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsRestoreToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Show bookmarks bar" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsBookmarksToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Tabs kept awake" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Others sleep to save memory" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ComboBox x:Name="SettingsAwakeCombo" Width="110" ><ComboBoxItem Content="2 tabs" Tag="2" /><ComboBoxItem Content="3 tabs" Tag="3" /><ComboBoxItem Content="4 tabs" Tag="4" /><ComboBoxItem Content="5 tabs" Tag="5" /></ComboBox></ContentControl></Grid></StackPanel></Border><TextBlock Text="Downloads" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FsTextSecondaryBrush}" Margin="4,0,0,0" /><Border CornerRadius="10" BorderBrush="{StaticResource FsBorderSubtleBrush}" BorderThickness="1" Background="{StaticResource FsCharcoalSurfaceBrush}"><StackPanel><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Accelerate downloads" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Splits big files across several connections" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsFastToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Connections per file" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="More is faster on slow servers" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ComboBox x:Name="SettingsConnectionsCombo" Width="110"><ComboBoxItem Content="4" Tag="4" /><ComboBoxItem Content="8" Tag="8" /><ComboBoxItem Content="12" Tag="12" /><ComboBoxItem Content="16" Tag="16" /></ComboBox></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Detect video and audio" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Shows a download button on pages with media" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsMediaToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid></StackPanel></Border></StackPanel><StackPanel x:Name="PanePrivacy" Spacing="8" Visibility="Collapsed"><TextBlock Text="Protection" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FsTextSecondaryBrush}" Margin="4,0,0,0" /><Border CornerRadius="10" BorderBrush="{StaticResource FsBorderSubtleBrush}" BorderThickness="1" Background="{StaticResource FsCharcoalSurfaceBrush}"><StackPanel><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Keep history for" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ComboBox x:Name="SettingsHistoryCombo" Width="160" ><ComboBoxItem Content="7 days" Tag="7" /><ComboBoxItem Content="30 days" Tag="30" /><ComboBoxItem Content="90 days" Tag="90" /><ComboBoxItem Content="Forever" Tag="0" /><ComboBoxItem Content="Do not keep" Tag="-1" /></ComboBox></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Strict tracking protection" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="May break some sites" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsStrictToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="HTTPS-only mode" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Upgrades http links to https" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsHttpsOnlyToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Block dangerous sites" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Checks links on this PC against daily phishing and malware lists" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsThreatToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Clear cookies when I quit" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Applied at next start" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsClearCookiesToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Offer to save passwords" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Stored encrypted on this PC. They cannot be viewed in the app" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsPasswordsToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Saved passwords" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Asks for Windows Hello before showing them" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><Button Content="View" Click="ViewPasswordsButton_Click" /></ContentControl></Grid></StackPanel></Border><TextBlock Text="Clear browsing data" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FsTextSecondaryBrush}" Margin="4,0,0,0" /><Border CornerRadius="10" BorderBrush="{StaticResource FsBorderSubtleBrush}" BorderThickness="1" Background="{StaticResource FsCharcoalSurfaceBrush}"><StackPanel><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Time range" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ComboBox x:Name="ClearRangeCombo" Width="160" SelectedIndex="1"><ComboBoxItem Content="Last hour" Tag="60" /><ComboBoxItem Content="Last 24 hours" Tag="1440" /><ComboBoxItem Content="Last 7 days" Tag="10080" /><ComboBoxItem Content="Last 4 weeks" Tag="40320" /><ComboBoxItem Content="All time" Tag="0" /></ComboBox></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><StackPanel Spacing="2" Padding="12,4"><CheckBox x:Name="ClearHistoryCheck" Content="Browsing history" IsChecked="True" MinHeight="28" /><CheckBox x:Name="ClearCookiesCheck" Content="Cookies and site data" IsChecked="True" MinHeight="28" /><CheckBox x:Name="ClearCacheCheck" Content="Cached images and files" IsChecked="True" MinHeight="28" /><CheckBox x:Name="ClearPasswordsCheck" Content="Saved passwords" IsChecked="False" MinHeight="28" /></StackPanel><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><StackPanel Orientation="Horizontal" Spacing="8"><TextBlock x:Name="ClearDataStatusText" Text="Cleared!" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed" Foreground="{StaticResource FsBlueAccentLightBrush}" /><Button x:Name="ClearBrowsingDataButton" Content="Clear now" Click="ClearBrowsingDataButton_Click" /></StackPanel></ContentControl></Grid></StackPanel></Border></StackPanel><StackPanel x:Name="PaneDns" Spacing="8" Visibility="Collapsed"><TextBlock Text="Secure DNS" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FsTextSecondaryBrush}" Margin="4,0,0,0" /><Border CornerRadius="10" BorderBrush="{StaticResource FsBorderSubtleBrush}" BorderThickness="1" Background="{StaticResource FsCharcoalSurfaceBrush}"><StackPanel><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Use secure DNS" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock Text="Blocks ads and trackers. Restart to apply" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ToggleSwitch x:Name="SettingsAdGuardToggle" OnContent="" OffContent="" MinWidth="0" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Provider" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><ComboBox x:Name="SettingsDnsModeCombo" Width="170" SelectionChanged="SettingsDnsModeCombo_SelectionChanged"><ComboBoxItem Content="AdGuard Default" Tag="default" /><ComboBoxItem Content="AdGuard Family" Tag="family" /><ComboBoxItem Content="AdGuard Non-filtering" Tag="nofilter" /><ComboBoxItem Content="Quad9 (blocks malicious sites)" Tag="quad9" /><ComboBoxItem Content="Custom" Tag="custom" /></ComboBox></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Address" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><TextBox x:Name="SettingsDohBox" PlaceholderText="https://dns.example.com/dns-query" FontSize="12" Width="240" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Connection" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><StackPanel Orientation="Horizontal" Spacing="8"><TextBlock x:Name="DnsStatusText" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource FsTextSecondaryBrush}" /><Button x:Name="DnsTestButton" Content="Test" Click="DnsTestButton_Click" /></StackPanel></ContentControl></Grid></StackPanel></Border></StackPanel><StackPanel x:Name="PaneUpdates" Spacing="8" Visibility="Collapsed"><TextBlock Text="Updates" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource FsTextSecondaryBrush}" Margin="4,0,0,0" /><Border CornerRadius="10" BorderBrush="{StaticResource FsBorderSubtleBrush}" BorderThickness="1" Background="{StaticResource FsCharcoalSurfaceBrush}"><StackPanel><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Current version" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><TextBlock x:Name="CurrentVersionText" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource FsTextPrimaryBrush}" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Check for a new version" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><StackPanel Orientation="Horizontal" Spacing="8"><Button x:Name="OpenUpdateButton" Content="Download" Visibility="Collapsed" Click="OpenUpdateButton_Click" Style="{StaticResource FsPrimaryGoldButtonStyle}" /><Button x:Name="CheckUpdateButton" Content="Check now" Click="CheckUpdateButton_Click" /></StackPanel></ContentControl></Grid></StackPanel></Border><TextBlock x:Name="UpdateStatusText" FontSize="12" TextWrapping="Wrap" Margin="4,0,0,0" Foreground="{StaticResource FsTextSecondaryBrush}" /></StackPanel><StackPanel x:Name="PaneAbout" Spacing="8" Visibility="Collapsed"><StackPanel Orientation="Horizontal" Spacing="14" Margin="4,0,0,4"><Border Width="48" Height="48" CornerRadius="12" BorderBrush="{StaticResource FsBorderSubtleBrush}" BorderThickness="1"><Image Source="ms-appx:///Assets/fs-logo.png" Stretch="UniformToFill" /></Border><StackPanel VerticalAlignment="Center" Spacing="2"><TextBlock Text="FS Browser" FontSize="18" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI" Foreground="{StaticResource FsTextPrimaryBrush}" /><TextBlock x:Name="AboutVersionText" FontSize="12" Foreground="{StaticResource FsTextSecondaryBrush}" /></StackPanel></StackPanel><Border CornerRadius="10" BorderBrush="{StaticResource FsBorderSubtleBrush}" BorderThickness="1" Background="{StaticResource FsCharcoalSurfaceBrush}"><StackPanel><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Engine" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><TextBlock x:Name="AboutEngineText" FontSize="12" Foreground="{StaticResource FsTextPrimaryBrush}" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Secure DNS" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><TextBlock x:Name="AboutDnsText" FontSize="12" Foreground="{StaticResource FsTextPrimaryBrush}" /></ContentControl></Grid><Border Height="1" Background="{StaticResource FsBorderSubtleBrush}" /><Grid Padding="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,12,0"><TextBlock Text="Tabs kept awake" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" /></StackPanel><ContentControl Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right"><TextBlock x:Name="AboutAwakeText" FontSize="12" Foreground="{StaticResource FsTextPrimaryBrush}" /></ContentControl></Grid></StackPanel></Border><TextBlock Text="Made by Fawaz" FontSize="12" Margin="4,0,0,0" Foreground="{StaticResource FsTextMutedBrush}" /></StackPanel>
                                     </StackPanel>
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="Default Search Engine" FontSize="12" Foreground="{StaticResource FsTextSecondaryBrush}" />
-                                        <ComboBox x:Name="SettingsSearchEngineCombo" HorizontalAlignment="Stretch">
-                                            <ComboBoxItem Content="Google" Tag="Google" />
-                                            <ComboBoxItem Content="Bing" Tag="Bing" />
-                                            <ComboBoxItem Content="DuckDuckGo" Tag="DuckDuckGo" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Show Bookmarks Bar" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource FsTextPrimaryBrush}" />
-                                        <ToggleSwitch x:Name="SettingsBookmarksToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button x:Name="ClearBrowsingDataButton" Content="Clear Browsing Data" Click="ClearBrowsingDataButton_Click" />
-                                        <TextBlock x:Name="ClearDataStatusText" Text="Cleared!" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed" Foreground="{StaticResource FsBlueAccentLightBrush}" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <!-- Privacy & DNS -->
-                                <StackPanel x:Name="PaneDns" Spacing="16" Visibility="Collapsed">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="Secure DNS (block ads and trackers)" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" />
-                                            <TextBlock Text="Takes effect after restarting the browser." FontSize="11" Foreground="{StaticResource FsTextMutedBrush}" />
-                                        </StackPanel>
-                                        <ToggleSwitch x:Name="SettingsAdGuardToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="Provider" FontSize="12" Foreground="{StaticResource FsTextSecondaryBrush}" />
-                                        <ComboBox x:Name="SettingsDnsModeCombo" HorizontalAlignment="Stretch" SelectionChanged="SettingsDnsModeCombo_SelectionChanged">
-                                            <ComboBoxItem Content="AdGuard Default (ads and trackers)" Tag="default" />
-                                            <ComboBoxItem Content="AdGuard Family (also adult sites)" Tag="family" />
-                                            <ComboBoxItem Content="AdGuard Non-filtering (encrypted only)" Tag="nofilter" />
-                                            <ComboBoxItem Content="Custom DNS-over-HTTPS" Tag="custom" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                    <StackPanel Spacing="8">
-                                        <TextBlock Text="DNS-over-HTTPS address" FontSize="12" Foreground="{StaticResource FsTextSecondaryBrush}" />
-                                        <TextBox x:Name="SettingsDohBox" PlaceholderText="https://dns.example.com/dns-query" FontSize="13" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button x:Name="DnsTestButton" Content="Test connection" Click="DnsTestButton_Click" />
-                                        <TextBlock x:Name="DnsStatusText" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource FsTextSecondaryBrush}" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <!-- Updates -->
-                                <StackPanel x:Name="PaneUpdates" Spacing="16" Visibility="Collapsed">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Current version" FontSize="13" Foreground="{StaticResource FsTextPrimaryBrush}" />
-                                        <TextBlock x:Name="CurrentVersionText" Grid.Column="1" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource FsTextPrimaryBrush}" />
-                                    </Grid>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button x:Name="CheckUpdateButton" Content="Check for updates" Click="CheckUpdateButton_Click" />
-                                        <Button x:Name="OpenUpdateButton" Content="Download" Visibility="Collapsed" Click="OpenUpdateButton_Click" Style="{StaticResource FsPrimaryGoldButtonStyle}" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="UpdateStatusText" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource FsTextSecondaryBrush}" />
-                                </StackPanel>
-
-                                <Button
-                                    Content="Save Settings"
-                                    Click="SaveSettingsButton_Click"
-                                    HorizontalAlignment="Stretch"
-                                    Style="{StaticResource FsPrimaryGoldButtonStyle}" />
-
-                                <TextBlock
-                                    Text="© 2026 FS Browser by Fawaz"
-                                    FontSize="10.5"
-                                    HorizontalAlignment="Center"
-                                    Foreground="{StaticResource FsTextMutedBrush}" />
-                            </StackPanel>
+                                </ScrollViewer>
+                                <Grid Grid.Row="1" Grid.ColumnSpan="2">
+                                    <TextBlock Text="© 2026 FS Browser by Fawaz" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource FsTextMutedBrush}" />
+                                    <Button Content="Save" Click="SaveSettingsButton_Click" HorizontalAlignment="Right" MinWidth="96" Style="{StaticResource FsPrimaryGoldButtonStyle}" />
+                                </Grid>
+                            </Grid>
                         </Flyout>
                     </Button.Flyout>
                 </Button>
@@ -548,34 +878,84 @@
         <!-- Omnibox Search Suggestions Popup -->
         <Popup
             x:Name="SuggestionsPopup"
+            PlacementTarget="{x:Bind AddressBarBorder}"
+            DesiredPlacement="BottomEdgeAlignedLeft"
             IsLightDismissEnabled="False">
             <Border
                 x:Name="SuggestionsBorder"
-                Background="{StaticResource FsCharcoalSurfaceBrush}"
-                BorderBrush="{StaticResource FsBorderSubtleBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="4">
+                Background="#FF24272D"
+                BorderBrush="#FF2F333A"
+                BorderThickness="1,0,1,1"
+                CornerRadius="0,0,12,12"
+                Padding="6,0,6,6">
+                <StackPanel>
+                <!-- Divider joining the bar and the list into one panel -->
+                <Border Height="1" Margin="8,0,8,4" Background="#FF3A3F48" />
                 <ListView
                     x:Name="SuggestionsListView"
+                    MaxHeight="420"
                     SelectionMode="Single"
                     ItemClick="SuggestionsListView_ItemClick"
                     IsItemClickEnabled="True">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="MinHeight" Value="0" />
+                            <Setter Property="Padding" Value="8,0" />
+                            <Setter Property="CornerRadius" Value="8" />
+                            <!-- Rows fill the dropdown so right-aligned links and ✕ buttons sit at the edge -->
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="x:String">
-                            <StackPanel Orientation="Horizontal" Spacing="10" Padding="6,4">
-                                <FontIcon
-                                    Glyph="&#xE721;"
-                                    FontSize="12"
-                                    Foreground="{StaticResource FsChampagneGoldBrush}" />
-                                <TextBlock
-                                    Text="{x:Bind}"
-                                    FontSize="12.5"
-                                    Foreground="{StaticResource FsTextPrimaryBrush}" />
-                            </StackPanel>
+                        <DataTemplate x:DataType="models:OmniItem">
+                            <Grid>
+                                <Grid Visibility="{x:Bind HeaderVisibility}" Margin="2,6,0,2">
+                                    <TextBlock
+                                        Text="{x:Bind Text}"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        CharacterSpacing="40"
+                                        VerticalAlignment="Center"
+                                        Foreground="{StaticResource FsTextMutedBrush}" />
+                                    <HyperlinkButton
+                                        HorizontalAlignment="Right"
+                                        Visibility="{x:Bind HeaderActionVisibility}"
+                                        Content="{x:Bind HeaderAction}"
+                                        Tag="{x:Bind}"
+                                        Click="OmniHeaderAction_Click"
+                                        FontSize="11"
+                                        Padding="6,2"
+                                        Foreground="{StaticResource FsBlueAccentLightBrush}" />
+                                </Grid>
+                                <Grid Visibility="{x:Bind RowVisibility}" ColumnSpacing="12" Padding="0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="26" Height="26" CornerRadius="7" Background="#14FFFFFF" VerticalAlignment="Center">
+                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="12" Foreground="{StaticResource FsTextSecondaryBrush}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="{x:Bind Text}" FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{StaticResource FsTextPrimaryBrush}" />
+                                        <TextBlock Text="{x:Bind Subtext}" Visibility="{x:Bind SubtextVisibility}" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{StaticResource FsTextMutedBrush}" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="2"
+                                        Visibility="{x:Bind RemoveVisibility}"
+                                        Tag="{x:Bind}"
+                                        Click="RemoveRecentSearch_Click"
+                                        Width="24" Height="24" Padding="0" CornerRadius="6"
+                                        Background="Transparent" BorderThickness="0"
+                                        ToolTipService.ToolTip="{x:Bind RemoveTip}">
+                                        <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{StaticResource FsTextMutedBrush}" />
+                                    </Button>
+                                </Grid>
+                            </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
+                </StackPanel>
             </Border>
         </Popup>
 
@@ -683,6 +1063,7 @@
         <!-- Row 4: Champagne-Gold Loading Indicator -->
         <ProgressBar
             x:Name="LoadingProgressBar"
+            Visibility="Collapsed"
             Grid.Row="4"
             Height="2"
             Minimum="0"
@@ -699,6 +1080,35 @@
         <!-- Row 5: WebView2 Host & Error Overlay -->
         <Grid Grid.Row="5" Background="{StaticResource FsCharcoalDeepBrush}">
             <Grid x:Name="WebViewContainer" />
+
+            <!-- Dangerous site blocked -->
+            <Border
+                x:Name="BlockedOverlay"
+                Visibility="Collapsed"
+                Background="{StaticResource FsCharcoalDeepBrush}"
+                Padding="32">
+                <Border
+                    MaxWidth="480"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{StaticResource FsCharcoalSurfaceBrush}"
+                    BorderBrush="#66FF453A"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="28">
+                    <StackPanel Spacing="14">
+                        <FontIcon Glyph="&#xEA18;" FontSize="40" HorizontalAlignment="Left" Foreground="#FFFF453A" />
+                        <TextBlock Text="Suspicious site blocked" FontSize="22" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI" Foreground="{StaticResource FsTextPrimaryBrush}" />
+                        <TextBlock x:Name="BlockedHostText" FontSize="14" FontWeight="SemiBold" Foreground="#FFFF8A80" TextWrapping="Wrap" />
+                        <TextBlock Text="This address is on a phishing/malware list, or its name mixes look-alike characters from different alphabets to impersonate another site. It may try to steal your passwords or install harmful software." FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource FsTextSecondaryBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Button Content="Go back to safety" Click="BlockedGoBack_Click" Style="{StaticResource FsPrimaryGoldButtonStyle}" />
+                            <HyperlinkButton Content="Continue anyway" Click="BlockedContinue_Click" Foreground="{StaticResource FsTextMutedBrush}" />
+                        </StackPanel>
+                        <TextBlock Text="Checks: OpenPhish, Phishing Army, malware-filter (URLhaus) lists and look-alike-domain detection. Done on this PC only." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource FsTextMutedBrush}" />
+                    </StackPanel>
+                </Border>
+            </Border>
 
             <!-- Navigation Error Overlay -->
             <Border
@@ -741,5 +1151,19 @@
             </Border>
         </Grid>
 
+
+        <!-- Download fly-in chip (animated in code) -->
+        <FontIcon
+            x:Name="DownloadFlyer"
+            Grid.RowSpan="6"
+            Glyph="&#xE896;"
+            FontSize="20"
+            Width="32"
+            Height="32"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            IsHitTestVisible="False"
+            Visibility="Collapsed"
+            Foreground="{StaticResource FsBlueAccentLightBrush}" />
     </Grid>
 </Window>

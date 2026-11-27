@@ -29,7 +29,7 @@ public sealed class SettingsService
         try
         {
             string json = JsonSerializer.Serialize(Current, JsonOptions);
-            File.WriteAllText(_storagePath, json);
+            LocalProtect.WriteText(_storagePath, json);
         }
         catch
         {
@@ -47,10 +47,30 @@ public sealed class SettingsService
 
         try
         {
-            string json = File.ReadAllText(_storagePath);
-            AppSettings? loaded = JsonSerializer.Deserialize<AppSettings>(json);
+            string? json = LocalProtect.ReadText(_storagePath, out bool plain);
+            AppSettings? loaded = json is null ? null : JsonSerializer.Deserialize<AppSettings>(json);
             if (loaded is not null)
             {
+                // Never trust stored values: re-validate anything that affects network or navigation.
+                if (!NavigationHelper.IsAllowedUrl(loaded.HomeUrl))
+                {
+                    loaded.HomeUrl = NavigationHelper.DefaultHomeUrl;
+                }
+
+                if (loaded.AdGuardDnsMode is not ("default" or "family" or "nofilter" or "quad9" or "custom"))
+                {
+                    loaded.AdGuardDnsMode = "default";
+                }
+
+                if (!(Uri.TryCreate(loaded.CustomDohUrl, UriKind.Absolute, out Uri? doh) && doh.Scheme == Uri.UriSchemeHttps))
+                {
+                    loaded.CustomDohUrl = string.Empty;
+                    if (loaded.AdGuardDnsMode == "custom")
+                    {
+                        loaded.AdGuardDnsMode = "default";
+                    }
+                }
+
                 if (string.IsNullOrWhiteSpace(loaded.HomeUrl))
                 {
                     loaded.HomeUrl = NavigationHelper.DefaultHomeUrl;
@@ -60,6 +80,10 @@ public sealed class SettingsService
                     loaded.SearchEngine = "Google";
                 }
                 Current = loaded;
+                if (plain)
+                {
+                    Save(); // migrate old plaintext file to encrypted
+                }
             }
         }
         catch

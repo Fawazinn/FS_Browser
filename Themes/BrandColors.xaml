@@ -29,6 +29,8 @@
     <SolidColorBrush x:Key="FsChampagneGoldHoverBrush" Color="{StaticResource FsChampagneGoldHoverColor}" />
     <SolidColorBrush x:Key="FsChampagneGoldMutedBrush" Color="{StaticResource FsChampagneGoldMutedColor}" />
     <SolidColorBrush x:Key="FsBlueAccentLightBrush" Color="{StaticResource FsBlueAccentLightColor}" />
+    <!-- Soft text selection in the address bar (muted blue, white text stays readable) -->
+    <SolidColorBrush x:Key="FsOmniSelectionBrush" Color="#FF2B5C8A" />
 
     <SolidColorBrush x:Key="FsTextPrimaryBrush" Color="{StaticResource FsTextPrimaryColor}" />
     <SolidColorBrush x:Key="FsTextSecondaryBrush" Color="{StaticResource FsTextSecondaryColor}" />
