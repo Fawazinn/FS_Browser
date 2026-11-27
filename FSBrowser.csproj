@@ -15,7 +15,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>FS Browser</Product>
     <Description>FS Browser — Chromium-based Windows 11 browser built with WinUI 3 and WebView2</Description>
   </PropertyGroup>

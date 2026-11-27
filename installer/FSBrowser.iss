@@ -2,7 +2,7 @@
 ; Expects the published app in ..\..\FSBrowser-publish (dotnet publish -c Release -p:Platform=x64 -r win-x64 -o ..\FSBrowser-publish)
 
 #define AppName "FS Browser"
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0"
 #define AppExe "FSBrowser.exe"
 #define SourceDir "..\..\FSBrowser-publish"
 
