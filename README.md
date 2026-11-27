@@ -12,7 +12,7 @@ Verified on target machine:
 
 ## Build & Run (VS Code / Terminal)
 
-Open `D:\Desktop\My\FSBrowser` in VS Code and press **F5** (or run `Ctrl+Shift+B` to build), or run from PowerShell:
+Open the project folder in VS Code and press **F5** (or run `Ctrl+Shift+B` to build), or run from PowerShell:
 
 ```powershell
 dotnet build -p:Platform=x64
